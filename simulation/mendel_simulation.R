@@ -1,7 +1,9 @@
 rm(list=ls())
-require(ivmodel); require(car); require(ggplot2); require(mvtnorm); require(devtools); require(pbapply)
+require(ivmodel); require(car); require(ggplot2); require(mvtnorm); require(devtools); require(pbapply) ; require(data.table) ; require(SimDesign)
 
-setwd("C:/Users/ow18301/OneDrive - University of Bristol/Documents")
+#setwd("C:/Users/ow18301/OneDrive - University of Bristol/Documents")
+in_dir <- "/user/work/rj18633/AEMR/data/1000g_ld/sample_ld_mat/"
+out_dir <- "/user/work/rj18633/AEMR/results/gen_sim/"
 
 # ---- SIMULATION PARAMETERS ---- #
 # Choose variants to condition on
@@ -19,7 +21,7 @@ nullvec <- seq(-1.5,2,0.05)
 lcf <- 1e3
 
 # ---- Load package ---- #
-load_all(path='FAMMR_FILES/CODE/almostexactmr')
+#load_all(path='FAMMR_FILES/CODE/almostexactmr')
 
 # ---- Generate the genetic data ----
 # Sample size
@@ -37,9 +39,13 @@ az <- rep(0,p); az[Jz-1] <- sqrt(0.5/q)
 Jy <- c(23,27,48,52,73,77,98,102,123,127)
 bz <- rep(0,p); bz[Jy] <- sqrt(0.5/length(Jy))
 
-# Morgan distance between two SNPs
-d <- runif(p-1,0,0.75)
-d[c(37,62,86,112)] <- Inf # These SNPs are independent (e.g. different chromosome)
+# Morgan distance between two SNPs -- simulated recom map 
+#d <- runif(p-1,0,0.75)
+#d[c(37,62,86,112)] <- Inf # These SNPs are independent (e.g. different chromosome)
+
+# loading in chr22 1000g recom map instead 
+d <- fread(paste0(in_dir, "chr22_sample_map.txt"))
+d <- c(d$V2)
 
 # ---- Choose variants to condition on ---- #
 # Pleiotropy
@@ -51,14 +57,20 @@ Jset <- list(c(23,25,27),c(48,50,52),c(73,75,77),c(98,100,102),c(123,125,127))
 
 # ---- Generate the simulation data ----
 # Generate the parental haplotypes
+p <- 150
+
 a <- qnorm(1-0.4); b <- qnorm(1-0.05) # Lower and upper values of threshold
+
 for(type in c('Mm','Mf','Fm','Ff')) {
-  sigma <- 0.75^abs(matrix(1:p - 1, nrow = p, ncol = p, byrow = TRUE) - (1:p - 1))
+  #sigma <- 0.75^abs(matrix(1:p - 1, nrow = p, ncol = p, byrow = TRUE) - (1:p - 1)) ## - 150 SNPs names 1:150 
+  sigma <- as.matrix(read.table(paste0(in_dir, "sample_ld_matrix.txt")))
+  #rownames(sigma) <- colnames(sigma) 
   latent <- rmvnorm(N, mean = rep(0, p), sigma = sigma)
   threshold <- runif(p, a, b)
   out <- matrix(unlist(lapply(1:p, function(x) {1*(latent[,x] > threshold[x])})),ncol=p,byrow=F)
   assign(paste(type,'mat',sep=''), out)
 }
+
 MHap <- list(m = Mmmat, f = Mfmat)
 FHap <- list(m = Fmmat, f = Ffmat)
 rm(sigma, latent, threshold, out, Mmmat, Mfmat, Fmmat, Ffmat)
@@ -67,7 +79,7 @@ rm(sigma, latent, threshold, out, Mmmat, Mfmat, Fmmat, Ffmat)
 OHap <- unconditional_sampler(MHap, FHap, p, d, epsilon=1e-8)
 Z <- OHap$m+OHap$f
 
-# Genetic instruments
+# Genetic instruments 
 MFHapG <- list(m = MHap$m[,Jz] + MHap$f[,Jz], f = FHap$m[,Jz] + FHap$f[,Jz])
 
 # Unobserved offspring confounder
@@ -121,7 +133,8 @@ out <- t(pbsapply(X=1:lcf, cl=NULL, simplify=T, FUN=function(k) {
 }))
 
 # ---- Save simulation results ---- #
-saveRDS(out, file='FAMMR_FILES/DATA/power_curve_2.rds')
+#saveRDS(out, file='FAMMR_FILES/DATA/power_curve_2.rds')
+saveRDS(out, file=paste0(out_dir, "power_curve_2.rds"))
 
 # ---- Create plots ---- #
 out <- data.frame(out)
@@ -131,7 +144,7 @@ for(j in 1:ncol(out)) {
     geom_histogram(color="darkblue", fill="lightblue",bins=20,binwidth=0.05,center=0.025) +
     xlab("p-value") + ylab("Count") + xlim(0,1)
   print(plot)
-  ggsave(filename=paste("FAMMR_FILES/FIGURES/pvalue_correct_n",j,"a3",type=".pdf",sep=""),plot=plot,width=4,height=3)
+  ggsave(filename=paste0(out_dir, "figures/pvalue_correct_n",j,"a3",type=".pdf",sep=""),plot=plot,width=4,height=3)
   Sys.sleep(3)
 }
 
