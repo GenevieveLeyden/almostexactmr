@@ -99,6 +99,12 @@ full_prob <- function(PHap, CHap, Weights, dist, col, l, h, epsilon=1e-8) {
   # Column position of given SNP
   j <- col
 
+  # adding lines to help troubleshoot
+cat("DEBUG -- l:", l, "j:", j, "\n")
+cat("Is l NULL?", is.null(l), " Is j NULL?", is.null(j), "\n")
+cat("Is l NA?", is.na(l), " Is j NA?", is.na(j), "\n")  
+cat("l:", l, "j:", j, "dist length:", length(dist), "\n")
+
   # Probabilities for the meiosis indicators
   r_probl <- 0.5*(1+exp(-2*sum(dist[l:(j-1)])))
   if(h == j+1) { r_probh = 1 } else { r_probh <- 0.5*(1+exp(-2*sum(dist[j:(h-2)]))) }
